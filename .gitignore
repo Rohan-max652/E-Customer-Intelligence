@@ -1,0 +1,31 @@
+# ---------- Raw source data (download from Kaggle) ----------
+olist_*.csv
+product_category_name_translation.csv
+
+# ---------- Large intermediate files (regenerable) ----------
+data/cleaned_geolocation.csv
+data/cleaned_orders.csv
+data/cleaned_order_items.csv
+data/cleaned_reviews.csv
+data/cleaned_customers.csv
+data/cleaned_payments.csv
+data/cleaned_products_enriched.csv
+
+# ---------- Backups ----------
+*.backup.csv
+
+# ---------- Python ----------
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ---------- Power BI / Office temp ----------
+~$*
+*.tmp
+
+# ---------- OS ----------
+Thumbs.db
+desktop.ini
+.DS_Store
