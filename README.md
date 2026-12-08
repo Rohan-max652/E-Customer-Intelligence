@@ -10,6 +10,7 @@ The goal was not to build "another sales dashboard", but to answer a real busine
 
 ## Table of Contents
 
+- [Executive Summary](#executive-summary)
 - [Business Problem](#business-problem)
 - [Dataset](#dataset)
 - [Tech Stack](#tech-stack)
@@ -22,6 +23,21 @@ The goal was not to build "another sales dashboard", but to answer a real busine
 - [Recommendations](#recommendations)
 - [How to Run](#how-to-run)
 - [Limitations & Future Work](#limitations--future-work)
+
+---
+
+## Executive Summary
+
+| Metric | Value | What it means |
+|---|---|---|
+| **Revenue** | **R$15.42M** | across 96,478 delivered orders, Sep 2016 – Aug 2018 |
+| **Average order value** | **R$159.85** | stable; growth came from volume, not basket size |
+| **Repeat customer rate** | **3.00%** | 90,557 of 93,358 customers bought exactly once |
+| **Late delivery rate** | **6.77%** | 93.23% on time; worst state (AL) at 21.4% |
+
+**The finding in one sentence:** the marketplace is growing on acquisition alone — 97% of customers never return, and a late delivery roughly halves the review score (4.29 → 2.27), so fulfilment failures are compounding the retention problem.
+
+**The recommendation in one sentence:** protect the first 30 days after delivery (re-engagement, second-order incentive) and fix logistics in AL, MA, SE, PI, CE — retention is cheaper than acquisition, and delivery reliability is what drives it.
 
 ---
 
@@ -110,53 +126,65 @@ E-Customer-Intelligence/
 │   └── ...
 │
 ├── sql/
-│   ├── 01_create_database.sql
-│   ├── 02_load_data.sql
-│   ├── 03_clean_data.sql
-│   └── 04_create_views.sql   # 8 analytical views
+│   ├── 01_create_database.sql    # 9 tables, typed + indexed
+│   ├── 02_load_data.sql          # bulk load of all 9 CSVs
+│   ├── 03_clean_data.sql         # audit + de-duplication + normalisation
+│   ├── 04_create_views.sql       # 8 analytical views
+│   └── 05_advanced_queries.sql   # 9 window-function / CTE queries
 │
-├── python/                   # 30+ numbered pipeline scripts
+├── python/                   # 30 numbered pipeline scripts (00-29)
 │   ├── 00_dataset_inspection.py
 │   ├── 01_data_cleaning.py
 │   ├── 02_customer_cleaning.py
 │   ├── 03_order_items_cleaning.py
 │   ├── 04_product_cleaning.py
 │   ├── 05_seller_cleaning.py
-│   ├── 07_review_cleaning.py
-│   ├── 08_category_cleaning.py
-│   ├── 09_product_category_merge.py
-│   ├── 10_customer_rfm.py
-│   ├── 11_customer_segmentation.py
-│   ├── 12_customer_segment_visualization.py
-│   ├── 13_customer_revenue_analysis.py
-│   ├── 15_customer_purchase_behavior.py
-│   ├── 17_customer_cohort_analysis.py
-│   ├── 19_cohort_retention_visualization.py
-│   ├── 20_delivery_performance_summary.py
-│   ├── 20_retention_insights.py
-│   ├── 21_category_performance_analysis.py
-│   ├── 22_seller_performance_analysis.py
-│   ├── 23_seller_delivery_reliability.py
-│   ├── 24_payment_behavior_analysis.py
-│   ├── 25_review_satisfaction_analysis.py
-│   ├── 26_geographic_sales_analysis.py
-│   ├── 27_monthly_sales_trend.py
-│   ├── 28_product_performance_analysis.py
-│   ├── 29_delivery_performance_analysis.py
-│   └── 30_monthly_delivery_analysis.py
+│   ├── 06_review_cleaning.py
+│   ├── 07_category_cleaning.py
+│   ├── 08_product_category_merge.py
+│   ├── 09_customer_rfm.py
+│   ├── 10_customer_segmentation.py
+│   ├── 11_customer_segment_visualization.py
+│   ├── 12_customer_revenue_analysis.py
+│   ├── 13_customer_revenue_visualization.py
+│   ├── 14_customer_purchase_behavior.py
+│   ├── 15_purchase_behavior_visualization.py
+│   ├── 16_customer_cohort_analysis.py
+│   ├── 17_cohort_retention_visualization.py
+│   ├── 18_retention_insights.py
+│   ├── 19_delivery_performance_summary.py
+│   ├── 20_delivery_performance_analysis.py
+│   ├── 21_monthly_delivery_analysis.py
+│   ├── 22_category_performance_analysis.py
+│   ├── 23_product_performance_analysis.py
+│   ├── 24_seller_performance_analysis.py
+│   ├── 25_seller_delivery_reliability.py
+│   ├── 26_payment_behavior_analysis.py
+│   ├── 27_review_satisfaction_analysis.py
+│   ├── 28_geographic_sales_analysis.py
+│   └── 29_monthly_sales_trend.py
 │
-└── powerbi/
-    └── E-Customer-Intelligence.pbix
+├── powerbi/
+│   ├── E-Customer-Intelligence.pbix
+│   ├── E-Customer-Intelligence-dashboards.pdf
+│   └── teal-theme.json
+│
+└── screenshots/              # dashboard page images used in this README
 ```
 
 ---
 
 ## SQL Layer
 
-1. **Schema design** — nine tables with primary keys, numeric types and date columns.
-2. **Bulk load** — `LOAD DATA LOCAL INFILE` from the raw CSVs.
-3. **Cleaning** — status filtering, date casting, null handling, duplicate removal.
-4. **Analytical views** (8):
+| Script | What it does |
+|---|---|
+| `01_create_database.sql` | nine typed tables with primary keys and indexes (composite keys on `order_items` and `payments`) |
+| `02_load_data.sql` | `LOAD DATA LOCAL INFILE` for all nine CSVs via a prepared-statement helper; empty date strings converted to `NULL` |
+| `03_clean_data.sql` | data-quality audit, review de-duplication (814 duplicate `review_id`s), geolocation collapsed to one centroid per zip code, text normalisation |
+| `04_create_views.sql` | eight analytical views used by the Python layer |
+| `05_advanced_queries.sql` | nine window-function / CTE queries that reproduce the headline findings directly in SQL |
+
+**Analytical views (8):**
 
 | View | Purpose |
 |---|---|
@@ -168,6 +196,20 @@ E-Customer-Intelligence/
 | `vw_payment_summary` | transactions and value by payment type |
 | `vw_review_summary` | review distribution and average score |
 | `vw_monthly_sales` | monthly orders, customers and revenue |
+
+**Advanced queries (9)** — `05_advanced_queries.sql`:
+
+| # | Query | Technique |
+|---|---|---|
+| Q1 | RFM segmentation in pure SQL | `NTILE(4)` over recency / frequency / monetary |
+| Q2 | Monthly revenue with cumulative total and MoM growth | `SUM() OVER`, `LAG()` |
+| Q3 | Seller rank inside each state + share of state revenue | `RANK()`, `SUM() OVER (PARTITION BY)` |
+| Q4 | Delivery-time distribution (p50 / p90 / p99) | `PERCENT_RANK()` |
+| Q5 | Cohort retention | CTE + `TIMESTAMPDIFF` self-join |
+| Q6 | Days between consecutive orders | `LAG() OVER (PARTITION BY customer)` |
+| Q7 | Top 3 categories per state | `ROW_NUMBER() OVER (PARTITION BY state)` |
+| Q8 | Delivery delay vs review score | bucketed CTE + conditional aggregation |
+| Q9 | Pareto check on categories | `SUM() OVER (ORDER BY revenue DESC)` |
 
 ---
 
@@ -305,7 +347,16 @@ Top 5 categories = **40%** of item sales across 74 categories.
 ### 7. Satisfaction is high, but tied to delivery
 - Average review score: **4.09 / 5**
 - **57.8%** of reviews are 5-star
-- Late orders show markedly lower review scores
+
+Delivery status explains most of the variance:
+
+| Delivery status | Reviews | Avg score | vs on-time |
+|---|---|---|---|
+| On time | 89,949 | **4.29** | — |
+| Late | 6,410 | **2.27** | **−2.02 points (−47%)** |
+| Not delivered | 2,865 | **1.76** | **−2.53 points (−59%)** |
+
+A late delivery does not just annoy the customer — it removes roughly half the satisfaction score. With 6.77% of orders late and a 3% repeat rate, fulfilment failure is the most direct lever on retention the data offers.
 
 ---
 
@@ -330,15 +381,21 @@ SOURCE sql/01_create_database.sql;
 SOURCE sql/02_load_data.sql;
 SOURCE sql/03_clean_data.sql;
 SOURCE sql/04_create_views.sql;
+
+-- optional: reproduce the findings directly in SQL
+SOURCE sql/05_advanced_queries.sql;
 ```
 
 **2. Python**
 ```bash
 pip install pandas numpy matplotlib
+# run every script in numeric order (00 -> 29); each writes its own CSV to data/
+python python/00_dataset_inspection.py
 python python/01_data_cleaning.py
-python python/10_customer_rfm.py
-python python/11_customer_segmentation.py
-# ... run scripts in numeric order
+python python/09_customer_rfm.py
+python python/10_customer_segmentation.py
+python python/11_customer_segment_visualization.py
+# ... continue through 29_monthly_sales_trend.py
 ```
 
 **3. Power BI**
