@@ -197,6 +197,8 @@ Each script is single-purpose and writes a CSV into `data/`.
 
 ## Power BI Dashboards
 
+> **View without Power BI:** [`powerbi/E-Customer-Intelligence-dashboards.pdf`](powerbi/E-Customer-Intelligence-dashboards.pdf) — the full 3-page report as a PDF.
+
 ### Page 1 — Delivery Performance
 
 ![Delivery Performance](screenshots/01_delivery_performance.png)
