@@ -2,6 +2,10 @@
 -- 01_create_database.sql
 -- Schema for the Olist Brazilian E-Commerce dataset.
 -- Nine source tables, typed and indexed for analytical querying.
+--
+-- WARNING: this script drops and recreates the database, so it deletes any
+-- existing data in `ecommerce_intelligence`. Run it before 02_load_data.sql,
+-- not after.
 -- =============================================================================
 
 DROP DATABASE IF EXISTS ecommerce_intelligence;

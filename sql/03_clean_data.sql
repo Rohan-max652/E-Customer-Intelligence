@@ -1,7 +1,9 @@
 -- =============================================================================
 -- 03_clean_data.sql
 -- Data quality audit + the cleaning steps applied before analysis.
--- Every statement here is idempotent: safe to re-run.
+--
+-- Run once on a freshly loaded database. Section 1 (audit) and section 7
+-- (verification) are read-only and can be re-run at any time.
 -- =============================================================================
 
 USE ecommerce_intelligence;
@@ -72,30 +74,30 @@ WHERE payment_value = 0;
 -- 2. REVIEWS: 814 duplicate review_id rows in the raw file.
 --    Keep the most recently answered row per review_id, then enforce uniqueness.
 -- -----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS reviews_dedup LIKE reviews;
-
-TRUNCATE TABLE reviews_dedup;
-
-INSERT INTO reviews_dedup
-SELECT r.*
+-- Pass 1: drop every row that is older than the latest answer for its review_id
+DELETE r
 FROM reviews r
 JOIN (
     SELECT review_id, MAX(review_answer_timestamp) AS latest_answer
     FROM reviews
     GROUP BY review_id
-) keep
-  ON  r.review_id = keep.review_id
-  AND r.review_answer_timestamp = keep.latest_answer
-GROUP BY r.review_id, r.order_id, r.review_score,
-         r.review_comment_title, r.review_comment_message,
-         r.review_creation_date, r.review_answer_timestamp;
+) latest
+  ON latest.review_id = r.review_id
+WHERE r.review_answer_timestamp < latest.latest_answer;
 
-RENAME TABLE reviews TO reviews_raw, reviews_dedup TO reviews;
+-- Pass 2: rows that share review_id AND the same answer timestamp
+DELETE r
+FROM reviews r
+JOIN (
+    SELECT review_id, MIN(order_id) AS keep_order_id
+    FROM reviews
+    GROUP BY review_id
+    HAVING COUNT(*) > 1
+) dup
+  ON dup.review_id = r.review_id
+WHERE r.order_id <> dup.keep_order_id;
 
-ALTER TABLE reviews
-    ADD PRIMARY KEY (review_id),
-    ADD KEY idx_reviews_order (order_id),
-    ADD KEY idx_reviews_score (review_score);
+ALTER TABLE reviews ADD PRIMARY KEY (review_id);
 
 -- -----------------------------------------------------------------------------
 -- 3. ORDERS: drop rows whose timestamps are logically impossible.
