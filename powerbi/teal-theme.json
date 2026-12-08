@@ -40,13 +40,5 @@
       "fontFace": "Segoe UI",
       "color": "#4A5A5C"
     }
-  },
-  "visualStyles": {
-    "*": {
-      "*": {
-        "background": [{ "show": true, "color": { "solid": { "color": "#FFFFFF" } }, "transparency": 0 }],
-        "border": [{ "show": true, "color": { "solid": { "color": "#E3E7E8" } }, "radius": 6 }]
-      }
-    }
   }
 }
