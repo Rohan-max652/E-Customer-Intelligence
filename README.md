@@ -114,15 +114,14 @@ Business insights & recommendations
 E-Customer-Intelligence/
 │
 ├── README.md
-├── data/                     # cleaned + aggregated analysis outputs (~50 CSVs)
-│   ├── cleaned_customers.csv
-│   ├── cleaned_orders.csv
+├── data/                     # 28 aggregated CSVs + 24 Matplotlib charts
 │   ├── customer_rfm_segments.csv
 │   ├── customer_segment_summary.csv
-│   ├── customer_retention_insights.csv
+│   ├── customer_cohort_retention.csv
 │   ├── delivery_performance_overall.csv
 │   ├── category_performance.csv
 │   ├── seller_performance.csv
+│   ├── review_delivery_analysis.csv
 │   └── ...
 │
 ├── sql/
