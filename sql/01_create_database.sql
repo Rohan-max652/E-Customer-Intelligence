@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 01_create_database.sql
 -- Schema for the Olist Brazilian E-Commerce dataset.
 -- Nine source tables, typed and indexed for analytical querying.
@@ -67,21 +67,21 @@ CREATE TABLE order_items (
 -- -----------------------------------------------------------------------------
 -- payments: one row per payment attempt. An order can have several rows.
 -- -----------------------------------------------------------------------------
-CREATE TABLE payments (
+CREATE TABLE order_payments (
     order_id             VARCHAR(32)   NOT NULL,
     payment_sequential   INT           NOT NULL,
     payment_type         VARCHAR(20)   NULL,
     payment_installments INT           NULL,
     payment_value        DECIMAL(10,2) NULL,
     PRIMARY KEY (order_id, payment_sequential),
-    KEY idx_payments_type (payment_type)
+    KEY idx_order_payments_type (payment_type)
 ) ENGINE = InnoDB;
 
 -- -----------------------------------------------------------------------------
 -- reviews: no primary key on load - the raw file contains duplicate
 -- review_id values. 03_clean_data.sql de-duplicates and adds a unique index.
 -- -----------------------------------------------------------------------------
-CREATE TABLE reviews (
+CREATE TABLE order_reviews (
     review_id              VARCHAR(32)  NOT NULL,
     order_id               VARCHAR(32)  NOT NULL,
     review_score           TINYINT      NULL,
@@ -89,8 +89,8 @@ CREATE TABLE reviews (
     review_comment_message TEXT         NULL,
     review_creation_date   DATETIME     NULL,
     review_answer_timestamp DATETIME    NULL,
-    KEY idx_reviews_order (order_id),
-    KEY idx_reviews_score (review_score)
+    KEY idx_order_reviews_order (order_id),
+    KEY idx_order_reviews_score (review_score)
 ) ENGINE = InnoDB;
 
 -- -----------------------------------------------------------------------------
@@ -137,7 +137,7 @@ CREATE TABLE geolocation (
 -- -----------------------------------------------------------------------------
 -- category_translation: Portuguese -> English category names.
 -- -----------------------------------------------------------------------------
-CREATE TABLE category_translation (
+CREATE TABLE product_category_translation (
     product_category_name         VARCHAR(64) NOT NULL,
     product_category_name_english VARCHAR(64) NULL,
     PRIMARY KEY (product_category_name)

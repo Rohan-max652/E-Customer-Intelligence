@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 03_clean_data.sql
 -- Data quality audit + the cleaning steps applied before analysis.
 --
@@ -7,6 +7,10 @@
 -- =============================================================================
 
 USE ecommerce_intelligence;
+
+-- Zero-dates ('0000-00-00') in the review timestamps would break MAX() and
+-- comparisons under the default strict mode; this script runs non-strict.
+SET SESSION sql_mode = '';
 
 -- -----------------------------------------------------------------------------
 -- 1. DATA QUALITY REPORT (run before cleaning, keep for the record)
@@ -52,7 +56,7 @@ UNION ALL
 SELECT
     'Duplicate review_id rows',
     COUNT(*) - COUNT(DISTINCT review_id)
-FROM reviews
+FROM order_reviews
 
 UNION ALL
 
@@ -67,7 +71,7 @@ UNION ALL
 SELECT
     'Payments with zero value',
     COUNT(*)
-FROM payments
+FROM order_payments
 WHERE payment_value = 0;
 
 -- -----------------------------------------------------------------------------
@@ -76,10 +80,10 @@ WHERE payment_value = 0;
 -- -----------------------------------------------------------------------------
 -- Pass 1: drop every row that is older than the latest answer for its review_id
 DELETE r
-FROM reviews r
+FROM order_reviews r
 JOIN (
     SELECT review_id, MAX(review_answer_timestamp) AS latest_answer
-    FROM reviews
+    FROM order_reviews
     GROUP BY review_id
 ) latest
   ON latest.review_id = r.review_id
@@ -87,17 +91,17 @@ WHERE r.review_answer_timestamp < latest.latest_answer;
 
 -- Pass 2: rows that share review_id AND the same answer timestamp
 DELETE r
-FROM reviews r
+FROM order_reviews r
 JOIN (
     SELECT review_id, MIN(order_id) AS keep_order_id
-    FROM reviews
+    FROM order_reviews
     GROUP BY review_id
     HAVING COUNT(*) > 1
 ) dup
   ON dup.review_id = r.review_id
 WHERE r.order_id <> dup.keep_order_id;
 
-ALTER TABLE reviews ADD PRIMARY KEY (review_id);
+ALTER TABLE order_reviews ADD PRIMARY KEY (review_id);
 
 -- -----------------------------------------------------------------------------
 -- 3. ORDERS: drop rows whose timestamps are logically impossible.
@@ -153,6 +157,6 @@ WHERE product_category_name IS NULL OR product_category_name = '';
 -- 7. POST-CLEAN VERIFICATION
 -- -----------------------------------------------------------------------------
 SELECT 'orders'                AS table_name, COUNT(*) AS rows_after_cleaning FROM orders
-UNION ALL SELECT 'reviews',               COUNT(*) FROM reviews
+UNION ALL SELECT 'order_reviews',               COUNT(*) FROM order_reviews
 UNION ALL SELECT 'geolocation_centroid',  COUNT(*) FROM geolocation_centroid
 UNION ALL SELECT 'products (not_defined)', COUNT(*) FROM products WHERE product_category_name = 'not_defined';

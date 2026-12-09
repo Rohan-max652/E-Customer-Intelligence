@@ -211,6 +211,10 @@ E-Customer-Intelligence/
 | Q8 | Delivery delay vs review score | bucketed CTE + conditional aggregation |
 | Q9 | Pareto check on categories | `SUM() OVER (ORDER BY revenue DESC)` |
 
+**Verified end-to-end** on a clean MySQL 8.0 database: `01`→`04` load all nine tables (99,441 orders, 112,650 items, 1,000,163 geolocation rows) and create the eight views; `05` reproduces the dashboard figures — total revenue **R$15,422,461.77**, **96,478** delivered orders, **6.77%** late, and the RFM segments (32 Champions, 1,773 Loyal, 996 At Risk).
+
+*One honest caveat:* Q1 matches the Python segmentation for Champions, Loyal Customers and At Risk exactly; `Others` and `Potential Loyalists` can differ by a handful of customers because ties inside a quantile boundary break differently in SQL than in pandas `qcut`. The SQL comment says so too.
+
 ---
 
 ## Python Layer

@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 05_advanced_queries.sql
 -- Advanced analytical queries (MySQL 8 window functions and CTEs).
 -- These reproduce the headline findings of the project directly in SQL,
@@ -8,60 +8,82 @@
 USE ecommerce_intelligence;
 
 -- -----------------------------------------------------------------------------
--- Q1. RFM segmentation with NTILE (no Python needed)
+-- Q1. RFM segmentation in pure SQL (mirrors python/09_customer_rfm.py and
+--     10_customer_segmentation.py)
 --     Recency = days since last purchase, Frequency = orders, Monetary = spend.
---     Each dimension is scored 1-4 with quartiles, then mapped to a segment.
+--     Quantile scores 1-5 use a positional split (ROW_NUMBER), which is what
+--     pandas qcut does; F_Score follows the same explicit frequency bands.
+--     NOTE: ties inside a quantile boundary can shift a handful of customers
+--     versus the Python run (pandas breaks ties by row order).
 -- -----------------------------------------------------------------------------
 WITH delivered_orders AS (
     SELECT
         o.order_id,
         c.customer_unique_id,
         o.order_purchase_timestamp,
-        p.payment_value
+        pay.payment_value
     FROM orders o
     JOIN customers c ON c.customer_id = o.customer_id
-    JOIN (
+    LEFT JOIN (
         SELECT order_id, SUM(payment_value) AS payment_value
-        FROM payments
+        FROM order_payments
         GROUP BY order_id
-    ) p ON p.order_id = o.order_id
+    ) pay ON pay.order_id = o.order_id
     WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL
+),
+snapshot AS (
+    SELECT DATE_ADD(MAX(order_purchase_timestamp), INTERVAL 1 DAY) AS snap
+    FROM delivered_orders
 ),
 customer_rfm AS (
     SELECT
-        customer_unique_id,
-        DATEDIFF((SELECT MAX(order_purchase_timestamp) FROM delivered_orders),
-                 MAX(order_purchase_timestamp)) AS recency_days,
-        COUNT(DISTINCT order_id)               AS frequency,
-        SUM(payment_value)                     AS monetary
-    FROM delivered_orders
-    GROUP BY customer_unique_id
+        d.customer_unique_id,
+        DATEDIFF(s.snap, MAX(d.order_purchase_timestamp)) AS recency_days,
+        COUNT(DISTINCT d.order_id)                        AS frequency,
+        SUM(d.payment_value)                              AS monetary
+    FROM delivered_orders d
+    CROSS JOIN snapshot s
+    GROUP BY d.customer_unique_id, s.snap
+),
+positioned AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (ORDER BY recency_days ASC,  customer_unique_id) AS r_rank,
+        ROW_NUMBER() OVER (ORDER BY monetary     ASC,  customer_unique_id) AS m_rank,
+        COUNT(*)     OVER ()                                               AS customer_count
+    FROM customer_rfm
 ),
 scored AS (
     SELECT
-        customer_unique_id, recency_days, frequency, monetary,
-        NTILE(4) OVER (ORDER BY recency_days DESC) AS r_score,
-        NTILE(4) OVER (ORDER BY frequency    ASC) AS f_score,
-        NTILE(4) OVER (ORDER BY monetary     ASC) AS m_score
-    FROM customer_rfm
+        *,
+        5 - FLOOR((r_rank - 1) * 5 / customer_count) AS r_score,
+        1 + FLOOR((m_rank - 1) * 5 / customer_count) AS m_score,
+        CASE
+            WHEN frequency = 1 THEN 1
+            WHEN frequency = 2 THEN 2
+            WHEN frequency = 3 THEN 3
+            WHEN frequency <= 5 THEN 4
+            ELSE 5
+        END AS f_score
+    FROM positioned
 )
 SELECT
     CASE
-        WHEN r_score = 4 AND f_score = 4 AND m_score = 4 THEN 'Champions'
-        WHEN r_score >= 3 AND f_score >= 3               THEN 'Loyal Customers'
-        WHEN r_score >= 3 AND f_score <= 2               THEN 'Potential Loyalists'
-        WHEN r_score <= 2 AND f_score >= 3               THEN 'At Risk'
+        WHEN frequency >= 2 AND r_score >= 4 AND f_score >= 4 AND m_score >= 4
+             THEN 'Champions'
+        WHEN frequency >= 2 AND r_score >= 3 THEN 'Loyal Customers'
+        WHEN frequency =  1 AND r_score >= 4 THEN 'Potential Loyalists'
+        WHEN frequency >= 2 AND r_score <= 2 THEN 'At Risk'
         ELSE 'Others'
-    END                       AS segment,
-    COUNT(*)                  AS customers,
+    END                         AS segment,
+    COUNT(*)                    AS customers,
     ROUND(AVG(recency_days), 1) AS avg_recency_days,
     ROUND(AVG(frequency), 2)    AS avg_frequency,
     ROUND(AVG(monetary), 2)     AS avg_spend,
     ROUND(SUM(monetary), 2)     AS total_revenue
 FROM scored
 GROUP BY segment
-ORDER BY total_revenue DESC;
+ORDER BY customers DESC;
 
 -- -----------------------------------------------------------------------------
 -- Q2. Monthly revenue: running total and month-over-month growth (LAG)
@@ -74,7 +96,7 @@ WITH monthly AS (
     FROM orders o
     JOIN (
         SELECT order_id, SUM(payment_value) AS payment_value
-        FROM payments GROUP BY order_id
+        FROM order_payments GROUP BY order_id
     ) p ON p.order_id = o.order_id
     WHERE o.order_status = 'delivered'
     GROUP BY month
@@ -119,15 +141,19 @@ LIMIT 30;
 -- -----------------------------------------------------------------------------
 -- Q4. Delivery-time distribution by percentile bucket
 --     Answers "how bad is the tail?" - the average hides it.
+--     Late = delivered on a later calendar day than the estimate (same rule
+--     as python/01_data_cleaning.py: estimated_delay_days > 0).
 -- -----------------------------------------------------------------------------
 WITH delivery AS (
     SELECT
-        DATEDIFF(order_delivered_customer_date, order_purchase_timestamp) AS delivery_days,
-        CASE WHEN order_delivered_customer_date > order_estimated_delivery_date
+        FLOOR(TIMESTAMPDIFF(SECOND, order_purchase_timestamp,
+                            order_delivered_customer_date) / 86400) AS delivery_days,
+        CASE WHEN DATE(order_delivered_customer_date) > DATE(order_estimated_delivery_date)
              THEN 1 ELSE 0 END AS is_late
     FROM orders
     WHERE order_status = 'delivered'
       AND order_delivered_customer_date IS NOT NULL
+      AND order_estimated_delivery_date IS NOT NULL
 )
 SELECT
     COUNT(*)                                                    AS delivered_orders,
@@ -222,7 +248,7 @@ WITH state_category AS (
     JOIN orders   o  ON o.order_id  = oi.order_id
     JOIN customers c ON c.customer_id = o.customer_id
     JOIN products p  ON p.product_id  = oi.product_id
-    LEFT JOIN category_translation ct
+    LEFT JOIN product_category_translation ct
            ON ct.product_category_name = p.product_category_name
     WHERE o.order_status = 'delivered'
     GROUP BY c.customer_state, category
@@ -265,7 +291,7 @@ SELECT
     ROUND(100 * SUM(r.review_score = 1) / COUNT(*), 2) AS one_star_pct,
     ROUND(100 * SUM(r.review_score = 5) / COUNT(*), 2) AS five_star_pct
 FROM order_delivery d
-JOIN reviews r ON r.order_id = d.order_id
+JOIN order_reviews r ON r.order_id = d.order_id
 GROUP BY delivery_vs_estimate
 ORDER BY avg_review_score DESC;
 
@@ -280,7 +306,7 @@ WITH category_revenue AS (
     FROM order_items oi
     JOIN orders   o ON o.order_id = oi.order_id
     JOIN products p ON p.product_id = oi.product_id
-    LEFT JOIN category_translation ct
+    LEFT JOIN product_category_translation ct
            ON ct.product_category_name = p.product_category_name
     WHERE o.order_status = 'delivered'
     GROUP BY category
